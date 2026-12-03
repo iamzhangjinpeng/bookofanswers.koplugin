@@ -46,7 +46,7 @@ jobs:
           mkdir -p "$PKG_DIR/data"
 
           cp _meta.lua main.lua quote_manager.lua answer_card_widget.lua updater.lua "$PKG_DIR/"
-          cp data/default_answers.lua data/custom_quotes.txt "$PKG_DIR/data/"
+          cp data/*.lua data/custom_quotes.txt "$PKG_DIR/data/"
 
           ZIP_NAME="bookofanswers.koplugin-v${VERSION}-install.zip"
           (cd "$STAGE_DIR" && zip -r "$GITHUB_WORKSPACE/$ZIP_NAME" bookofanswers.koplugin)

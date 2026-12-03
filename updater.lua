@@ -3,7 +3,7 @@
 -- SHA-256 verification, allowlisted archive extraction, atomic backup & rollback.
 
 local Updater = {
-    VERSION = "1.1.0",
+    VERSION = "1.1.1",
     PLUGIN_DIR_NAME = "bookofanswers.koplugin",
     REPO = "iamzhangjinpeng/bookofanswers.koplugin",
     RELEASE_API = "https://api.github.com/repos/iamzhangjinpeng/bookofanswers.koplugin/releases/latest",
@@ -11,9 +11,11 @@ local Updater = {
     MAX_PACKAGE_SIZE = 2 * 1024 * 1024,
 }
 
--- Managed plugin files required in every release archive.
--- Note: data/custom_quotes.txt is intentionally NOT overwritten during online updates
--- so user-authored custom quotes are always preserved.
+-- Managed core plugin files required in every release archive.
+-- Additional managed data modules matching data/[A-Za-z0-9_-]+.lua are also
+-- permitted automatically so future releases can split quote/lyrics datasets
+-- cleanly. User-authored .txt files (custom_quotes.txt, rock_lyrics.txt) are
+-- never overwritten during online updates.
 Updater.FILES = {
     "main.lua",
     "quote_manager.lua",
@@ -27,6 +29,7 @@ Updater.FILES = {
 -- During online update, these are only copied if the target file does not yet exist.
 Updater.OPTIONAL_SEED_FILES = {
     "data/custom_quotes.txt",
+    "data/rock_lyrics.txt",
 }
 
 -- Install dependencies before main.lua, which loads them on startup.
@@ -189,7 +192,14 @@ function Updater.fetch(url, limit, asset)
 
     http.PROXY = nil
     for _ = 1, 4 do
-        local host, path = url:match("^https://([%w%.%-]+)(/[^%s%c]*)$")
+        local host, port, path = url:match("^https://([%w%.%-]+)(:%d*)(/[^%s%c]*)$")
+        if not host then
+            host, path = url:match("^https://([%w%.%-]+)(/[^%s%c]*)$")
+            port = nil
+        end
+        if port and port ~= "" and port ~= ":443" then
+            return nil, "redirect_error"
+        end
         if not host or not allowedHost(host:lower(), path, asset == true) then
             return nil, "redirect_error"
         end
@@ -252,10 +262,11 @@ function Updater.fetch(url, limit, asset)
             end
             return nil, "network_error"
         end
-        if tonumber(code) == 200 then
+        local status = tonumber(code)
+        if status == 200 then
             return table.concat(chunks)
         end
-        if not asset or (code ~= 301 and code ~= 302 and code ~= 303 and code ~= 307 and code ~= 308)
+        if not asset or (status ~= 301 and status ~= 302 and status ~= 303 and status ~= 307 and status ~= 308)
             or not headers or type(headers.location) ~= "string"
         then
             return nil, "http_" .. tostring(code or "error")
@@ -285,6 +296,39 @@ local function cleanupArchive(archive)
     end)
 end
 
+-- Strict allowlist for additional managed Lua data modules under data/
+-- (single directory level, ASCII letters/digits/underscore/hyphen only, no dotfiles or traversal).
+local function isSafeDynamicDataLua(relative)
+    if type(relative) ~= "string" then
+        return false
+    end
+    return relative:match("^data/[%w_%-]+%.lua$") ~= nil
+end
+
+local function listDynamicDataLua(lfs, root_dir, exclude_set)
+    local extras = {}
+    local data_dir = filePath(root_dir, "data")
+    if lfs.symlinkattributes(data_dir, "mode") ~= "directory" then
+        return extras
+    end
+    local ok, iter, dir_obj = pcall(lfs.dir, data_dir)
+    if not ok then
+        return extras
+    end
+    for entry in iter, dir_obj do
+        if entry ~= "." and entry ~= ".." then
+            local relative = "data/" .. entry
+            if isSafeDynamicDataLua(relative) and not (exclude_set and exclude_set[relative]) then
+                if lfs.symlinkattributes(filePath(data_dir, entry), "mode") == "file" then
+                    extras[#extras + 1] = relative
+                end
+            end
+        end
+    end
+    table.sort(extras)
+    return extras
+end
+
 function Updater.extractPackage(zip_path, stage_dir, expected_version)
     local lfs = require("libs/libkoreader-lfs")
     local util = require("util")
@@ -309,21 +353,24 @@ function Updater.extractPackage(zip_path, stage_dir, expected_version)
     end
 
     local root_name = Updater.PLUGIN_DIR_NAME
+    local root_prefix = root_name .. "/"
     local allowed_dirs = {
         [root_name] = true,
-        [root_name .. "/"] = true,
+        [root_prefix] = true,
         [root_name .. "/data"] = true,
         [root_name .. "/data/"] = true,
     }
     local expected = {}
+    local core_set = {}
     for _, relative in ipairs(Updater.FILES) do
-        expected[root_name .. "/" .. relative] = relative
+        expected[root_prefix .. relative] = relative
+        core_set[relative] = true
     end
     for _, relative in ipairs(Updater.OPTIONAL_SEED_FILES) do
-        expected[root_name .. "/" .. relative] = relative
+        expected[root_prefix .. relative] = relative
     end
 
-    local seen, total_size, extract_error = {}, 0, nil
+    local seen, extra_data_lua, total_size, extract_error = {}, {}, 0, nil
     local iterate_ok = pcall(function()
         for entry in archive:iterate() do
             local path = entry and entry.path
@@ -334,6 +381,14 @@ function Updater.extractPackage(zip_path, stage_dir, expected_version)
                 end
             else
                 local relative = expected[path]
+                local is_dynamic_lua = false
+                if not relative and type(path) == "string" and path:sub(1, #root_prefix) == root_prefix then
+                    local cand = path:sub(#root_prefix + 1)
+                    if isSafeDynamicDataLua(cand) then
+                        relative = cand
+                        is_dynamic_lua = true
+                    end
+                end
                 local size = tonumber(entry.size)
                 if not relative or entry.mode ~= "file" or seen[relative]
                     or not size or size <= 0 or size > Updater.MAX_PACKAGE_SIZE
@@ -346,7 +401,7 @@ function Updater.extractPackage(zip_path, stage_dir, expected_version)
                     extract_error = "package_too_large"
                     break
                 end
-                local destination = filePath(stage_dir, root_name .. "/" .. relative)
+                local destination = filePath(stage_dir, root_prefix .. relative)
                 local parent = destination:match("^(.*)/[^/]+$")
                 util.makePath(parent)
                 local extracted_ok, extracted = pcall(archive.extractToPath, archive, path, destination)
@@ -355,6 +410,9 @@ function Updater.extractPackage(zip_path, stage_dir, expected_version)
                     break
                 end
                 seen[relative] = true
+                if is_dynamic_lua and not core_set[relative] then
+                    extra_data_lua[#extra_data_lua + 1] = relative
+                end
             end
         end
     end)
@@ -391,6 +449,12 @@ function Updater.extractPackage(zip_path, stage_dir, expected_version)
             return false, err or "invalid_lua_file"
         end
     end
+    for _, relative in ipairs(extra_data_lua) do
+        local ok_load, chunk, err = pcall(loadfile, filePath(staged_root, relative))
+        if not ok_load or not chunk then
+            return false, err or "invalid_lua_file"
+        end
+    end
 
     return true
 end
@@ -419,8 +483,18 @@ function Updater.install(plugin_dir, stage_dir, copy_file)
         return false, "unsafe_install_path"
     end
 
-    local originals = {}
+    local core_order_set = {}
     for _, relative in ipairs(Updater.INSTALL_ORDER) do
+        core_order_set[relative] = true
+    end
+    -- Install additional data/*.lua files first, then core modules in dependency order.
+    local install_list = listDynamicDataLua(lfs, staged_root, core_order_set)
+    for _, relative in ipairs(Updater.INSTALL_ORDER) do
+        install_list[#install_list + 1] = relative
+    end
+
+    local originals = {}
+    for _, relative in ipairs(install_list) do
         local destination = filePath(plugin_dir, relative)
         local source = filePath(staged_root, relative)
         local mode = lfs.symlinkattributes(destination, "mode")
@@ -444,7 +518,7 @@ function Updater.install(plugin_dir, stage_dir, copy_file)
 
     local touched = {}
     local install_error
-    for _, relative in ipairs(Updater.INSTALL_ORDER) do
+    for _, relative in ipairs(install_list) do
         local destination = filePath(plugin_dir, relative)
         local source = filePath(staged_root, relative)
         if originals[relative] and not os.remove(destination) then
@@ -460,8 +534,8 @@ function Updater.install(plugin_dir, stage_dir, copy_file)
 
     if install_error then
         local rollback_failed = false
-        for i = #Updater.INSTALL_ORDER, 1, -1 do
-            local relative = Updater.INSTALL_ORDER[i]
+        for i = #install_list, 1, -1 do
+            local relative = install_list[i]
             if touched[relative] then
                 local destination = filePath(plugin_dir, relative)
                 os.remove(destination)
@@ -479,7 +553,7 @@ function Updater.install(plugin_dir, stage_dir, copy_file)
         return false, rollback_failed and "rollback_incomplete" or install_error
     end
 
-    -- Preserve user-authored custom_quotes.txt: only seed if missing on disk.
+    -- Preserve user-authored seed files (.txt): only copy if missing on disk.
     for _, relative in ipairs(Updater.OPTIONAL_SEED_FILES) do
         local source = filePath(staged_root, relative)
         local destination = filePath(plugin_dir, relative)
@@ -496,19 +570,27 @@ end
 function Updater.cleanup(stage_dir)
     local lfs = require("libs/libkoreader-lfs")
     local root_name = Updater.PLUGIN_DIR_NAME
+    local staged_root = filePath(stage_dir, root_name)
+    local backup_root = filePath(stage_dir, "backup")
     os.remove(filePath(stage_dir, "update.zip"))
     for _, relative in ipairs(Updater.FILES) do
-        os.remove(filePath(stage_dir, root_name .. "/" .. relative))
-        os.remove(filePath(stage_dir, "backup/" .. relative))
+        os.remove(filePath(staged_root, relative))
+        os.remove(filePath(backup_root, relative))
     end
     for _, relative in ipairs(Updater.OPTIONAL_SEED_FILES) do
-        os.remove(filePath(stage_dir, root_name .. "/" .. relative))
-        os.remove(filePath(stage_dir, "backup/" .. relative))
+        os.remove(filePath(staged_root, relative))
+        os.remove(filePath(backup_root, relative))
     end
-    pcall(lfs.rmdir, filePath(stage_dir, root_name .. "/data"))
-    pcall(lfs.rmdir, filePath(stage_dir, root_name))
-    pcall(lfs.rmdir, filePath(stage_dir, "backup/data"))
-    pcall(lfs.rmdir, filePath(stage_dir, "backup"))
+    for _, relative in ipairs(listDynamicDataLua(lfs, staged_root, nil)) do
+        os.remove(filePath(staged_root, relative))
+    end
+    for _, relative in ipairs(listDynamicDataLua(lfs, backup_root, nil)) do
+        os.remove(filePath(backup_root, relative))
+    end
+    pcall(lfs.rmdir, filePath(staged_root, "data"))
+    pcall(lfs.rmdir, staged_root)
+    pcall(lfs.rmdir, filePath(backup_root, "data"))
+    pcall(lfs.rmdir, backup_root)
     pcall(lfs.rmdir, stage_dir)
 end
 

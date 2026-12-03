@@ -400,6 +400,7 @@ function AnswerCardWidget:buildCard()
                 bold = true,
                 max_width = inner_width - emblem_size - Screen:scaleBySize(12),
                 fgcolor = fg_color,
+                bgcolor = bg_color,
             }
         else
             local month_widget = TextWidget:new{
@@ -407,18 +408,21 @@ function AnswerCardWidget:buildCard()
                 face = Font:getFace("infofont", 40),
                 bold = true,
                 fgcolor = fg_color,
+                bgcolor = bg_color,
             }
             local day_widget = TextWidget:new{
                 text = day_num,
                 face = Font:getFace("infofont", 20),
                 bold = true,
                 fgcolor = fg_color,
+                bgcolor = bg_color,
             }
             local weekday_widget = TextWidget:new{
                 text = weekday_zh,
                 face = Font:getFace("infofont", 14),
                 bold = true,
                 fgcolor = fg_color,
+                bgcolor = bg_color,
             }
 
             local date_meta = HorizontalGroup:new{
@@ -518,9 +522,10 @@ function AnswerCardWidget:buildCard()
         local gap_tri = Screen:scaleBySize(12)
         local footer_text_w = math.max(60, inner_width - footer_emblem_size - gap_emblem - tri_w - gap_tri)
 
+        local source_font_size = utf8Len(source_title) > 16 and 14 or 16
         local source_widget = TextBoxWidget:new{
             text = source_title,
-            face = Font:getFace("infofont", 16),
+            face = Font:getFace("infofont", source_font_size),
             bold = true,
             width = footer_text_w,
             alignment = "left",

@@ -263,6 +263,10 @@ end
 
 function BookOfAnswers:onCloseWidget()
     self._stopped = true
+    if self.current_card then
+        UIManager:close(self.current_card)
+        self.current_card = nil
+    end
 end
 
 function BookOfAnswers:stopPlugin()
@@ -298,6 +302,9 @@ function BookOfAnswers:setCardStyle(style)
     self._card_style_fallback = style
     if G_reader_settings and G_reader_settings.saveSetting then
         G_reader_settings:saveSetting(SETTING_CARD_STYLE, style)
+        if G_reader_settings.flush then
+            G_reader_settings:flush()
+        end
     end
     if self.current_card then
         self.current_card:setCardStyle(style)
@@ -324,6 +331,9 @@ function BookOfAnswers:toggleFullRefresh()
     self._full_refresh_fallback = next_val
     if G_reader_settings and G_reader_settings.saveSetting then
         G_reader_settings:saveSetting(SETTING_FULL_REFRESH, next_val)
+        if G_reader_settings.flush then
+            G_reader_settings:flush()
+        end
     end
     if self.current_card then
         self.current_card.full_refresh = next_val
@@ -336,7 +346,7 @@ function BookOfAnswers:rescanHighlights()
     if count > 0 then
         msg = string.format(_("书库划线扫描完成，共收录 %d 条读书划线。"), count)
     else
-        msg = _("书库划线扫描完成，暂未发现符合长度（4~140字）的读书划线，抽卡时将自动回退至经典词库。")
+        msg = _("书库划线扫描完成，暂未发现符合长度（4~140字）的读书划线；处于「仅我的读书划线」模式时将自动回退至经典词库。")
     end
     UIManager:show(InfoMessage:new{
         text = msg,
@@ -421,7 +431,7 @@ function BookOfAnswers:checkForUpdate()
         UIManager:show(ConfirmBox:new{
             text = _("发现《答案之书》新版本 v") .. update.version
                 .. "\n" .. _("当前版本：v") .. Updater.VERSION
-                .. "\n\n" .. _("更新会保留自定义语录，安装后需要重启 KOReader。现在继续吗？"),
+                .. "\n\n" .. _("更新会保留自定义语录与本地歌词文件，安装后需要重启 KOReader。现在继续吗？"),
             ok_text = _("下载并安装"),
             cancel_text = _("稍后"),
             ok_callback = function()
@@ -586,7 +596,7 @@ function BookOfAnswers:addToMainMenu(menu_items)
         sorting_hint = "tools",
         sub_item_table = {
             {
-                text = _("翻开一页（抽取答案）"),
+                text = _("翻开一页（随机抽卡）"),
                 keep_menu_open = false,
                 callback = function()
                     UIManager:nextTick(function()

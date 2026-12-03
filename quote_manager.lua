@@ -258,6 +258,9 @@ function QuoteManager:setMode(mode)
         self.mode = mode
         if G_reader_settings and G_reader_settings.saveSetting then
             G_reader_settings:saveSetting(SETTING_MODE, mode)
+            if G_reader_settings.flush then
+                G_reader_settings:flush()
+            end
         end
         self:resetDeck()
     end
@@ -808,9 +811,6 @@ function QuoteManager:getActivePool(ui)
     local mode = self:getMode()
     self.used_fallback_in_highlights_mode = false
 
-    -- Refresh custom quotes if file changed on disk
-    self:loadCustomQuotes(false)
-
     local pool = {}
     local function appendList(list)
         if type(list) ~= "table" then
@@ -822,6 +822,7 @@ function QuoteManager:getActivePool(ui)
     end
 
     if mode == "classic" then
+        self:loadCustomQuotes(false)
         appendList(self.default_answers)
         appendList(self.custom_quotes)
     elseif mode == "rock" then
@@ -841,6 +842,7 @@ function QuoteManager:getActivePool(ui)
         end
     else
         -- "mixed" (default)
+        self:loadCustomQuotes(false)
         if not self.highlights_scanned then
             self:scanBookHighlights(ui, false)
         end

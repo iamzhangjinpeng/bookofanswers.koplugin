@@ -1,8 +1,8 @@
-# bookofanswers.koplugin · 答案之书 & 读书摘抄
+# bookofanswers.koplugin · 答案之书 & 读书摘抄 & 摇滚歌词
 
-一款面向 Kindle / 墨水屏设备 KOReader 的文艺向抽卡插件。**既支持经典《答案之书》随机翻页解惑，也支持个人读书摘抄（`.sdr` 书库划线）与自定义语录随机回顾**。在阅读间隙或心中有困惑时，通过手势或顶部菜单翻开一页，享受高留白的墨水屏阅读仪式感。
+一款面向 Kindle / 墨水屏设备 KOReader 的文艺向抽卡插件。**既支持经典《答案之书》随机翻页解惑，也支持个人读书摘抄（`.sdr` 书库划线）、摇滚民谣歌词与自定义语录随机回顾**。在阅读间隙或心中有困惑时，通过手势或顶部菜单翻开一页，享受高留白的墨水屏阅读仪式感。
 
-**v1.1.0** · [下载 Kindle 安装包](https://github.com/iamzhangjinpeng/bookofanswers.koplugin/releases/download/v1.1.0/bookofanswers.koplugin-v1.1.0-install.zip) · [Release 说明](https://github.com/iamzhangjinpeng/bookofanswers.koplugin/releases/tag/v1.1.0)
+**v1.1.1** · [下载 Kindle 安装包](https://github.com/iamzhangjinpeng/bookofanswers.koplugin/releases/download/v1.1.1/bookofanswers.koplugin-v1.1.1-install.zip) · [Release 说明](https://github.com/iamzhangjinpeng/bookofanswers.koplugin/releases/tag/v1.1.1)
 
 ## 效果预览
 
@@ -30,7 +30,7 @@
 * **手动在线更新**（参考 [yiyan.koplugin](https://github.com/iamzhangjinpeng/yiyan.koplugin) 设计）：
   * 仅在菜单手动触发，不会后台静默联网。
   * 后台子进程执行请求，不阻塞阅读器 UI；直连 GitHub Release Asset API 并强制 TLS 证书与主机名校验、跳转白名单限制、文件大小与 SHA-256 校验。
-  * 白名单解压并预检版本与 Lua 语法；安装前逐文件备份并校验，异常时自动逆序回滚；**始终保留用户自定义的 `data/custom_quotes.txt` 不会被覆盖**。
+  * 白名单解压并预检版本与 Lua 语法；安装前逐文件备份并校验，异常时自动逆序回滚；**始终保留用户自定义的 `data/custom_quotes.txt` 与本地 `data/rock_lyrics.txt` 不会被覆盖**。
 
 ## 目录结构
 
@@ -42,7 +42,7 @@ bookofanswers.koplugin/
 ├── quote_manager.lua       # 词库加载、.sdr 划线扫描与洗牌抽卡引擎
 ├── updater.lua             # GitHub Release 在线更新、校验、备份与回滚模块
 ├── data/
-│   ├── default_answers.lua # 内置 365 条中英双语《答案之书》词库
+│   ├── default_answers.lua # 内置 365 条中英双语《答案之书》词库与 86 条摇滚/民谣歌词
 │   └── custom_quotes.txt   # 用户自定义纯文本扩展词库（在线更新不会覆盖）
 └── docs/                   # README 效果预览图（不打入 Kindle 安装包）
 ```
@@ -55,7 +55,7 @@ bookofanswers.koplugin/
    ```
 2. 重启 KOReader。
 3. **顶部菜单入口**：打开 **工具 → 答案之书**，可进行：
-   * `翻开一页（抽取答案）`
+   * `翻开一页（随机抽卡）`
    * `卡片样式`：`白底日期卡（默认）` / `纯色深灰卡`
    * `抽卡来源模式`：`混合模式` / `仅经典答案` / `仅我的读书划线` / `摇滚歌词`
    * `重新扫描书库划线`
