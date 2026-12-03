@@ -1,0 +1,70 @@
+name: Release KOReader Plugin
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate version and package install zip
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Invalid release tag: $TAG (expected vX.Y.Z)" >&2
+            exit 1
+          fi
+          VERSION="${BASH_REMATCH[1]}"
+
+          META_VERSION=$(sed -nE 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' _meta.lua | head -n1)
+          UPDATER_VERSION=$(sed -nE 's/^[[:space:]]*VERSION[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' updater.lua | head -n1)
+
+          if [[ "$META_VERSION" != "$VERSION" || "$UPDATER_VERSION" != "$VERSION" ]]; then
+            echo "Version mismatch: tag=$VERSION, _meta.lua=$META_VERSION, updater.lua=$UPDATER_VERSION" >&2
+            exit 1
+          fi
+
+          STAGE_DIR=$(mktemp -d)
+          PKG_DIR="$STAGE_DIR/bookofanswers.koplugin"
+          mkdir -p "$PKG_DIR/data"
+
+          cp _meta.lua main.lua quote_manager.lua answer_card_widget.lua updater.lua "$PKG_DIR/"
+          cp data/default_answers.lua data/custom_quotes.txt "$PKG_DIR/data/"
+
+          ZIP_NAME="bookofanswers.koplugin-v${VERSION}-install.zip"
+          (cd "$STAGE_DIR" && zip -r "$GITHUB_WORKSPACE/$ZIP_NAME" bookofanswers.koplugin)
+          rm -rf "$STAGE_DIR"
+
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ZIP_NAME=$ZIP_NAME" >> "$GITHUB_ENV"
+          unzip -l "$ZIP_NAME"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_NAME" --clobber
+          else
+            gh release create "$TAG" "$ZIP_NAME" \
+              --title "bookofanswers.koplugin $TAG" \
+              --generate-notes
+          fi
