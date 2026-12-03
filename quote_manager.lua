@@ -35,6 +35,7 @@ local VALID_MODES = {
     mixed = true,
     classic = true,
     highlights = true,
+    rock = true,
 }
 
 local MIN_HIGHLIGHT_CHARS = 4
@@ -210,8 +211,11 @@ function QuoteManager:new(opts)
         plugin_dir = opts.plugin_dir or PLUGIN_DIR,
         scan_dirs = opts.scan_dirs,
         default_answers = nil,
+        rock_lyrics = {},
         custom_quotes = {},
         custom_quotes_mtime = nil,
+        custom_rock_lyrics = {},
+        custom_rock_lyrics_mtime = nil,
         highlights = {},
         highlights_scanned = false,
         mode = nil,
@@ -225,6 +229,7 @@ function QuoteManager:new(opts)
     o.mode = o:loadSavedMode()
     o:loadDefaultAnswers()
     o:loadCustomQuotes(true)
+    o:loadCustomRockLyrics(true)
     return o
 end
 
@@ -313,6 +318,7 @@ function QuoteManager:loadDefaultAnswers()
     local filepath = self.plugin_dir .. "data/default_answers.lua"
     local ok, data = pcall(dofile, filepath)
     local results = {}
+    local rock_results = {}
 
     if ok and type(data) == "table" then
         for _, item in ipairs(data) do
@@ -320,12 +326,19 @@ function QuoteManager:loadDefaultAnswers()
                 local zh = trim(item.zh or "")
                 local en = trim(item.en or "")
                 if zh ~= "" or en ~= "" then
-                    table.insert(results, {
+                    local kind = (item.kind == "rock") and "rock" or "classic"
+                    local default_source = (kind == "rock") and "摇滚歌词" or "答案之书"
+                    local entry = {
                         zh = zh ~= "" and zh or en,
                         en = (zh ~= "" and en ~= "") and en or nil,
-                        source = trim(item.source or "") ~= "" and trim(item.source) or "答案之书",
-                        kind = "classic",
-                    })
+                        source = trim(item.source or "") ~= "" and trim(item.source) or default_source,
+                        kind = kind,
+                    }
+                    if kind == "rock" then
+                        table.insert(rock_results, entry)
+                    else
+                        table.insert(results, entry)
+                    end
                 end
             end
         end
@@ -345,6 +358,7 @@ function QuoteManager:loadDefaultAnswers()
     end
 
     self.default_answers = results
+    self.rock_lyrics = rock_results
     return results
 end
 
@@ -422,7 +436,87 @@ function QuoteManager:loadCustomQuotes(force)
     local changed = (#results ~= #self.custom_quotes)
     self.custom_quotes = results
     self.custom_quotes_mtime = mtime
-    if changed and self.deck_mode ~= "highlights" then
+    if changed and self.deck_mode ~= "highlights" and self.deck_mode ~= "rock" then
+        self:resetDeck()
+    end
+    return results
+end
+
+-- Optional user-managed rock & folk lyrics file (data/rock_lyrics.txt)
+-- Line formats:
+--   1. Lyric only:             一代人终将老去，但总有人正年轻。
+--   2. Lyric | Artist · Song:  一代人终将老去，但总有人正年轻。 | 刺猬 ·《火车驶向云外，梦安魂于九霄》
+--   3. Lyric | Sub | Source:   我将整个盛夏都放在你掌心。 | I put my summer in your hand. | 橘子海 ·《夏日漱石》
+function QuoteManager:loadCustomRockLyrics(force)
+    local filepath = self.plugin_dir .. "data/rock_lyrics.txt"
+    if not pathExists(filepath) then
+        if #self.custom_rock_lyrics > 0 then
+            self.custom_rock_lyrics = {}
+            self.custom_rock_lyrics_mtime = nil
+            if self.deck_mode == "rock" then
+                self:resetDeck()
+            end
+        end
+        return self.custom_rock_lyrics
+    end
+
+    local mtime = getFileMtime(filepath)
+    if not force and self.custom_rock_lyrics_mtime ~= nil and mtime ~= nil and mtime == self.custom_rock_lyrics_mtime then
+        return self.custom_rock_lyrics
+    end
+
+    local results = {}
+    local f = io.open(filepath, "r")
+    if f then
+        local line_num = 0
+        for raw_line in f:lines() do
+            line_num = line_num + 1
+            if line_num == 1 then
+                raw_line = stripBom(raw_line)
+            end
+            local line = trim(raw_line)
+            if line ~= "" and not line:match("^#") and not line:match("^//") then
+                if line:find("|", 1, true) then
+                    local parts = {}
+                    for part in (line .. "|"):gmatch("(.-)|") do
+                        table.insert(parts, trim(part))
+                    end
+                    local p1 = parts[1] or ""
+                    local p2 = parts[2] or ""
+                    local p3 = parts[3] or ""
+                    if p1 ~= "" then
+                        local en, source
+                        if #parts >= 3 then
+                            en = p2 ~= "" and p2 or nil
+                            source = p3 ~= "" and p3 or "摇滚歌词"
+                        else
+                            en = nil
+                            source = p2 ~= "" and p2 or "摇滚歌词"
+                        end
+                        table.insert(results, {
+                            zh = p1,
+                            en = en,
+                            source = source,
+                            kind = "rock",
+                        })
+                    end
+                else
+                    table.insert(results, {
+                        zh = line,
+                        en = nil,
+                        source = "摇滚歌词",
+                        kind = "rock",
+                    })
+                end
+            end
+        end
+        f:close()
+    end
+
+    local changed = (#results ~= #self.custom_rock_lyrics)
+    self.custom_rock_lyrics = results
+    self.custom_rock_lyrics_mtime = mtime
+    if changed and self.deck_mode == "rock" then
         self:resetDeck()
     end
     return results
@@ -699,7 +793,7 @@ function QuoteManager:scanBookHighlights(ui, force)
     self.highlights = results
     self.highlights_scanned = true
 
-    if self:getMode() ~= "classic" then
+    if self:getMode() ~= "classic" and self:getMode() ~= "rock" then
         self:resetDeck()
     end
 
@@ -730,6 +824,10 @@ function QuoteManager:getActivePool(ui)
     if mode == "classic" then
         appendList(self.default_answers)
         appendList(self.custom_quotes)
+    elseif mode == "rock" then
+        self:loadCustomRockLyrics(false)
+        appendList(self.rock_lyrics)
+        appendList(self.custom_rock_lyrics)
     elseif mode == "highlights" then
         if not self.highlights_scanned then
             self:scanBookHighlights(ui, false)

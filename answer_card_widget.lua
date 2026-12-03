@@ -118,6 +118,8 @@ end
 local function getAttributionLabel(quote)
     if quote and quote.kind == "highlight" then
         return _("来自读书划线")
+    elseif quote and quote.kind == "rock" then
+        return _("来自摇滚歌词")
     elseif quote and quote.kind == "custom" then
         return _("来自自定义语录")
     end

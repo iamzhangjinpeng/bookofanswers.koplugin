@@ -652,6 +652,16 @@ function BookOfAnswers:addToMainMenu(menu_items)
                             self.quote_manager:setMode("highlights")
                         end,
                     },
+                    {
+                        text = _("摇滚歌词"),
+                        radio = true,
+                        checked_func = function()
+                            return self.quote_manager:getMode() == "rock"
+                        end,
+                        callback = function()
+                            self.quote_manager:setMode("rock")
+                        end,
+                    },
                 },
             },
             {

@@ -3,7 +3,7 @@
 -- SHA-256 verification, allowlisted archive extraction, atomic backup & rollback.
 
 local Updater = {
-    VERSION = "1.0.1",
+    VERSION = "1.1.0",
     PLUGIN_DIR_NAME = "bookofanswers.koplugin",
     REPO = "iamzhangjinpeng/bookofanswers.koplugin",
     RELEASE_API = "https://api.github.com/repos/iamzhangjinpeng/bookofanswers.koplugin/releases/latest",
