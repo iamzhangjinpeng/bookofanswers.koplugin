@@ -2,7 +2,7 @@
 
 一款面向 Kindle / 墨水屏设备 KOReader 的文艺向抽卡插件。**既支持经典《答案之书》随机翻页解惑，也支持个人读书摘抄（`.sdr` 书库划线）与自定义语录随机回顾**。在阅读间隙或心中有困惑时，通过手势或顶部菜单翻开一页，享受高留白的墨水屏阅读仪式感。
 
-**v1.0.0** · [下载 Kindle 安装包](https://github.com/iamzhangjinpeng/bookofanswers.koplugin/releases/download/v1.0.0/bookofanswers.koplugin-v1.0.0-install.zip) · [Release 说明](https://github.com/iamzhangjinpeng/bookofanswers.koplugin/releases/tag/v1.0.0)
+**v1.0.1** · [下载 Kindle 安装包](https://github.com/iamzhangjinpeng/bookofanswers.koplugin/releases/download/v1.0.1/bookofanswers.koplugin-v1.0.1-install.zip) · [Release 说明](https://github.com/iamzhangjinpeng/bookofanswers.koplugin/releases/tag/v1.0.1)
 
 ## 效果预览
 
@@ -15,7 +15,7 @@
 ## 核心特性
 
 * **既能当《答案之书》，也能当随身读书摘抄盒**：
-  * **经典《答案之书》词库**（`data/default_answers.lua`）：内置 64 条涵盖肯定、否定、等待、转折、内省的中英双语短句。
+  * **经典《答案之书》词库**（`data/default_answers.lua`）：内置 **365 条**中英双语短句（一年每天不重样），覆盖果断肯定、止损拒绝、时机节奏、立刻行动、务实权衡、人际边界、自我觉察、反转视角、专注取舍、日常重启等多元场景，经全量相似度查重去水。
   * **个人读书摘抄 / 划线回顾**：自动扫描当前打开书籍内存标注及书库 `.sdr/metadata.*.lua`（同时兼容新版 `annotations` 与旧版 `highlight`，过滤 4~140 字并去重，损坏文件 `pcall` 安全容错，自动提取书名作为出处；无划线时优雅回退至经典词库）。
   * **自定义语录扩展**（`data/custom_quotes.txt`）：纯文本按行扩展，支持单行、`中文 | 英文` 及 `中文 | 英文 | 出处` 格式，文件缺失时自动生成带注释模板。
   * **三种抽卡模式随心切**：支持「混合模式（答案 + 自定义 + 摘抄）」「仅经典答案」「仅我的读书划线」。
@@ -41,7 +41,7 @@ bookofanswers.koplugin/
 ├── quote_manager.lua       # 词库加载、.sdr 划线扫描与洗牌抽卡引擎
 ├── updater.lua             # GitHub Release 在线更新、校验、备份与回滚模块
 ├── data/
-│   ├── default_answers.lua # 内置 64 条中英双语《答案之书》基础词库
+│   ├── default_answers.lua # 内置 365 条中英双语《答案之书》词库
 │   └── custom_quotes.txt   # 用户自定义纯文本扩展词库（在线更新不会覆盖）
 └── docs/                   # README 效果预览图（不打入 Kindle 安装包）
 ```
